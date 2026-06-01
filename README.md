@@ -20,9 +20,9 @@ Monte Carlo พร้อมระบบ **Pity (การันตี SSR)** แ
 
 ## โครงสร้าง
 ```
-index.html   ← v2 (ไฟล์ที่ Vercel เสิร์ฟ)
+index.html   ← simulator (ไฟล์ที่ Vercel เสิร์ฟ)
 vercel.json  ← static config
-v2/          ← gacha-simulator.html + DESIGN.md
+DESIGN.md    ← สเปกออกแบบ
 v1/          ← เวอร์ชันแรก + PROMPT_HISTORY.md + REFLECTION.md
 ```
 
