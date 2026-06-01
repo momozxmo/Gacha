@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gacha Drop Rate Simulator</title>
+<style>
+:root{
+  --bg1:#241546;--bg2:#0e0c1c;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.10);
+  --text:#ece9ff;--muted:#9a96bf;--ssr:#ffd24a;--sr:#7a4dff;--r:#2f7ff0;--n:#8a8a9a;
+  --ok:#39d98a;--err:#ff7a7a;
+}
+*{box-sizing:border-box} html{color-scheme:dark}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);
+  background:radial-gradient(120% 100% at 0% 0%,var(--bg1) 0%,var(--bg2) 55%);min-height:100vh;}
+header{padding:18px 20px}
+header h1{margin:0;font-size:22px;font-weight:900;
+  background:linear-gradient(135deg,#ffd24a,#ff9d2e);-webkit-background-clip:text;background-clip:text;color:transparent}
+#app{display:grid;grid-template-columns:340px 1fr;gap:18px;padding:0 20px 60px;align-items:start}
+#config{position:sticky;top:14px;display:flex;flex-direction:column;gap:14px}
+#main{display:flex;flex-direction:column;gap:18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+section h2{margin:0 0 12px;font-size:16px}
+label{display:block;margin:8px 0;font-size:14px;color:var(--muted)}
+input,select,button{font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);
+  background:rgba(255,255,255,.04);color:var(--text);padding:8px 12px}
+input{width:100%;font-variant-numeric:tabular-nums}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--ssr);outline-offset:2px}
+#rate-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{cursor:pointer;font-weight:700;width:100%;margin-top:8px;
+  background:linear-gradient(135deg,#7a4dff,#5a2fd0);border:0;color:#fff}
+button:hover{filter:brightness(1.08)}
+#add-item,#run-selftest,#reset-history,[id^=export-]{background:rgba(255,255,255,.08);color:var(--text)}
+.ok{color:var(--ok)} .err{color:var(--err)} .invalid{border-color:var(--err)!important}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.card{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.card .lbl{font-size:11px;color:var(--muted)} .card .big{font-size:20px;font-weight:800}
+.chart{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:10px 0;background:rgba(255,255,255,.06)}
+.seg{height:100%}
+.r-SSR{color:var(--ssr);font-weight:800} .seg.r-SSR{background:var(--ssr)}
+.r-SR{color:var(--sr);font-weight:700}  .seg.r-SR{background:var(--sr)}
+.r-R{color:var(--r);font-weight:700}    .seg.r-R{background:var(--r)}
+.r-N{color:var(--n);font-weight:700}    .seg.r-N{background:var(--n)}
+.insight{background:rgba(255,210,74,.08);border:1px solid rgba(255,210,74,.3);border-radius:10px;padding:10px 12px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left}
+#selftest-results div{padding:2px 0;font-size:14px}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:8px 12px}
+legend{color:var(--muted);font-size:13px;padding:0 6px}
+@media (max-width:860px){
+  #app{grid-template-columns:1fr} #config{position:static} .cards{grid-template-columns:repeat(2,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+  <header><h1>🎰 Gacha Drop Rate Simulator</h1></header>
+  <div id="app">
+    <aside id="config">
+      <section id="rate-settings"><h2>Rate Settings</h2>
+        <div id="rate-inputs"></div>
+        <div id="rate-total" role="status" aria-live="polite"></div>
+      </section>
+      <section id="item-pool"><h2>Item Pool</h2>
+        <input id="item-name" placeholder="ชื่อ item" aria-label="ชื่อ item">
+        <select id="item-rarity" aria-label="rarity">
+          <option>SSR</option><option>SR</option><option>R</option><option>N</option>
+        </select>
+        <button id="add-item" type="button">＋ Add Item</button>
+        <div class="table-wrap"><table><tbody id="pool-table"></tbody></table></div>
+        <div id="pool-warning" role="status" aria-live="polite" class="err"></div>
+      </section>
+      <section id="pity-settings"><h2>Pity</h2>
+        <label><input type="checkbox" id="pity-on" checked style="width:auto;min-height:0"> เปิด Pity</label>
+        <label>การันตี SSR ภายใน
+          <input type="number" id="pity-threshold" min="1" step="1" value="90"> ครั้ง</label>
+      </section>
+    </aside>
+    <main id="main">
+      <section id="single"><h2>Single Simulation</h2>
+        <label>จำนวนครั้ง <input type="number" id="single-rolls" min="1" step="1" value="10"></label>
+        <label>ราคาต่อครั้ง (฿) <input type="number" id="single-price" min="0" step="1" value="30"></label>
+        <button id="run-single" type="button">🎲 Start Simulation</button>
+        <button id="export-latest" type="button">⬇ Export Latest Pull CSV</button>
+        <div id="single-msg" role="alert" class="err"></div>
+        <div id="single-result"></div>
+      </section>
+      <section id="pov"><h2>Player POV (Monte Carlo)</h2>
+        <label>งบเติมเงิน (฿) <input type="number" id="pov-budget" min="0" step="1" value="3000"></label>
+        <label>ราคาต่อ roll (฿) <input type="number" id="pov-price" min="1" step="1" value="30"></label>
+        <label>จำนวน simulation <input type="number" id="pov-sims" min="1" step="1" value="1000"></label>
+        <fieldset><legend>Free Roll Rule</legend>
+          <label><input type="checkbox" id="fr-on" checked style="width:auto;min-height:0"> เปิด</label>
+          <label>สุ่มครบ <input type="number" id="fr-x" min="1" value="10"> ครั้ง</label>
+          <label>ได้ฟรี <input type="number" id="fr-y" min="1" value="1"> ครั้ง</label>
+        </fieldset>
+        <button id="run-pov" type="button">🧮 Run Monte Carlo</button>
+        <button id="export-pov" type="button">⬇ Export Player POV Summary CSV</button>
+        <div id="pov-msg" role="alert" class="err"></div>
+        <div id="pov-result"></div>
+      </section>
+      <section id="history"><h2>History <button id="reset-history" type="button" style="width:auto;display:inline-block;margin:0 0 0 8px;min-height:0;padding:4px 10px">reset</button></h2>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>เวลา</th><th>ประเภท</th><th>Rolls</th><th>SSR</th><th>Cost/Budget</th></tr></thead>
+        <tbody id="history-body"></tbody></table></div>
+      </section>
+      <section id="selftest"><h2>Self-test</h2>
+        <button id="run-selftest" type="button">รัน Self-test</button>
+        <div id="selftest-results" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+<script>
+"use strict";
+const state = {
+  rates:{SSR:1,SR:9,R:30,N:60},
+  pool:[],
+  single:{rolls:10,pricePerRoll:30},
+  pity:{enabled:true,threshold:90},
+  pov:{budget:3000,pricePerRoll:30,sims:1000,
+       freeRoll:{enabled:true,everyX:10,grantY:1}},
+  results:{lastPulls:[],povSummary:null,history:[]},
+  _singlePity:{count:0}
+};
+const $ = id => document.getElementById(id);
+
+/* ---- rng ---- */
+const RARITY_ORDER = ["SSR","SR","R","N"];
+function rollRarity(rates){
+  const r = Math.random()*100; let acc=0;
+  for(const k of RARITY_ORDER){ acc+=rates[k]; if(r<acc) return k; }
+  return "N"; // กัน float rounding
+}
+function buildByRarity(pool){
+  const m={SSR:[],SR:[],R:[],N:[]};
+  for(const it of pool) (m[it.rarity]||(m[it.rarity]=[])).push(it);
+  return m;
+}
+function pickItem(byRarity, rarity){
+  const arr = byRarity[rarity];
+  if(!arr || arr.length===0) return null;
+  return arr[Math.floor(Math.random()*arr.length)];
+}
+function rollItem(rarity, pool){ return pickItem(buildByRarity(pool), rarity); }
+
+/* ---- rates ---- */
+function isRatesValid(rates){
+  const vals = RARITY_ORDER.map(k => rates[k]);
+  if(vals.some(v => !(Number.isFinite(v) && v>=0)))
+    return {ok:false, msg:"rate ห้ามติดลบ/ว่าง"};
+  const sum = vals.reduce((a,b)=>a+b,0);
+  if(Math.abs(sum-100) > 1e-9) return {ok:false, msg:"rate รวม = "+sum+"% (ต้อง 100%)"};
+  return {ok:true, msg:"รวม 100% ✓"};
+}
+function renderRates(){
+  $("rate-inputs").innerHTML = RARITY_ORDER.map(k =>
+    `<label>${k} %<input type="number" inputmode="decimal" min="0" step="0.1"
+      data-rarity="${k}" value="${state.rates[k]}" aria-label="rate ${k}"></label>`
+  ).join("");
+  $("rate-inputs").oninput = e =>{
+    const k=e.target.dataset.rarity; if(!k) return;
+    state.rates[k] = parseFloat(e.target.value);
+    refreshConfigValidation();
+  };
+}
+
+/* ---- pool ---- */
+let _pid = 1;
+function addItem(name, rarity){
+  name=(name||"").trim(); if(!name) return false;
+  state.pool.push({id:_pid++, name, rarity}); renderPool();
+  refreshConfigValidation();
+  return true;
+}
+function deleteItem(id){ state.pool=state.pool.filter(i=>i.id!==id); renderPool(); refreshConfigValidation(); }
+function editItem(id, name, rarity){
+  const it=state.pool.find(i=>i.id===id); if(it){ it.name=name; it.rarity=rarity; } renderPool();
+}
+function validatePool(rates, pool){
+  const errs=[]; const have=buildByRarity(pool);
+  for(const k of RARITY_ORDER)
+    if(rates[k]>0 && (!have[k]||have[k].length===0))
+      errs.push(`Rarity ${k} มี rate ${rates[k]}% แต่ไม่มี item ใน pool — เพิ่มอย่างน้อย 1 ชิ้น`);
+  return errs;
+}
+function renderPool(){
+  const rows = state.pool.length
+    ? state.pool.map(it=>`<tr><td>${it.name}</td><td><span class="r-${it.rarity}">${it.rarity}</span></td>
+        <td><button data-del="${it.id}" aria-label="ลบ ${it.name}" style="margin:0;min-height:0;padding:4px 10px;width:auto">ลบ</button></td></tr>`).join("")
+    : `<tr><td colspan="3">ยังไม่มี item — เพิ่มด้วยฟอร์มด้านบน</td></tr>`;
+  $("pool-table").innerHTML = rows;
+}
+
+/* ---- rules ---- */
+function calcFreeRolls(paid, fr){
+  if(!fr.enabled || !(fr.everyX>0) || !(fr.grantY>0)) return 0;
+  return Math.floor(paid / fr.everyX) * fr.grantY;   // free นับจาก paid เท่านั้น
+}
+function calcCost(rolls, price){ return rolls * price; }
+function fmt(n){ return Number(n||0).toLocaleString("en-US"); }
+
+/* ---- pity (hard) ---- */
+// ps = {count:n} จำนวน roll ติดต่อกันที่ "ไม่ได้ SSR"; reset เมื่อได้ SSR
+// การันตี: ครบ threshold ครั้งโดยไม่ได้ SSR → roll นั้นบังคับเป็น SSR
+function rollRarityWithPity(rates, pity, ps){
+  let rarity;
+  if(pity.enabled && ps.count >= pity.threshold - 1) rarity = "SSR";
+  else rarity = rollRarity(rates);
+  if(rarity === "SSR") ps.count = 0; else ps.count++;
+  return rarity;
+}
+
+/* ---- singleSim ---- */
+function runSingleSim(){
+  const {rates, pool, single, pity} = state;
+  const ps = state._singlePity;            // pity ต่อเนื่องทั้ง session
+  const byR = buildByRarity(pool);
+  const pulls=[], counts={SSR:0,SR:0,R:0,N:0}, itemCounts={};
+  for(let i=0;i<single.rolls;i++){
+    const rarity = rollRarityWithPity(rates, pity, ps);
+    counts[rarity]++;
+    const item = pickItem(byR, rarity);
+    const name = item ? item.name : "(ไม่มี item ใน "+rarity+")";
+    itemCounts[name] = (itemCounts[name]||0)+1;
+    pulls.push({rollNo:i+1, rarity, itemName:name, type:"paid"});
+  }
+  const totalCost = calcCost(single.rolls, single.pricePerRoll);
+  const most = RARITY_ORDER.reduce((a,b)=> counts[b]>counts[a]?b:a);
+  state.results.lastPulls = pulls;
+  const s = {rolls:single.rolls, totalCost, counts, itemCounts, most};
+  renderSingleResults(s);
+  pushHistory({type:"single", rolls:single.rolls, ssr:counts.SSR, cost:totalCost});
+  return s;
+}
+function renderSingleResults(s){
+  const pct = k => (s.counts[k]/s.rolls*100).toFixed(2);
+  const rows = RARITY_ORDER.map(k =>
+    `<tr><td><span class="r-${k}">${k}</span></td><td>${state.rates[k]}%</td>
+     <td>${s.counts[k]}</td><td>${pct(k)}%</td></tr>`).join("");
+  const bar = RARITY_ORDER.map(k =>
+    `<div class="seg r-${k}" style="width:${s.counts[k]/s.rolls*100}%"></div>`).join("");
+  const items = Object.entries(s.itemCounts).sort((a,b)=>b[1]-a[1])
+    .map(([n,c])=>`<li>${n} × ${c}</li>`).join("");
+  $("single-result").innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="lbl">Rolls</div><div class="big">${fmt(s.rolls)}</div></div>
+      <div class="card"><div class="lbl">Total Cost</div><div class="big">฿${fmt(s.totalCost)}</div></div>
+      <div class="card"><div class="lbl">SSR</div><div class="big">${s.counts.SSR}</div></div>
+      <div class="card"><div class="lbl">Most common</div><div class="big"><span class="r-${s.most}">${s.most}</span></div></div>
+    </div>
+    <div class="chart">${bar}</div>
+    <div class="table-wrap"><table><thead><tr><th>Rarity</th><th>Rate ตั้ง</th><th>Count</th><th>% จริง</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <h4>Item Result</h4><ul>${items||"<li>-</li>"}</ul>`;
+}
+
+/* ---- history ---- */
+function pushHistory(e){
+  e.time = new Date().toLocaleTimeString("th-TH");
+  state.results.history.unshift(e);
+  state.results.history = state.results.history.slice(0,10);
+  renderHistory();
+}
+function renderHistory(){
+  const h = state.results.history;
+  $("history-body").innerHTML = h.length
+    ? h.map((e,i)=>`<tr><td>${i+1}</td><td>${e.time}</td><td>${e.type}</td>
+        <td>${fmt(e.rolls||e.total||0)}</td><td>${e.ssr??"-"}</td>
+        <td>${e.cost!=null?"฿"+fmt(e.cost):(e.budget!=null?"฿"+fmt(e.budget):"-")}</td></tr>`).join("")
+    : `<tr><td colspan="6">ยังไม่มีประวัติ</td></tr>`;
+}
+
+/* ---- monteCarlo ---- */
+function runMonteCarlo(){
+  const {rates, pov, pity} = state;
+  const paid  = Math.floor(pov.budget / pov.pricePerRoll);
+  const free  = calcFreeRolls(paid, pov.freeRoll);
+  const total = paid + free;
+  if(total > 1000000)            throw new RangeError("total rolls/รอบ เกิน 1,000,000");
+  if(pov.sims > 100000)          throw new RangeError("simulation เกิน 100,000");
+  if(total * pov.sims > 50000000) throw new RangeError("total rolls × sims เกิน 50,000,000 — ลดงบ/ราคา/sims");
+  let atLeast1=0, sumSSR=0, best=0, worst=Infinity;
+  for(let s=0;s<pov.sims;s++){
+    const ps={count:0};                  // ผู้เล่นใหม่ทุกรอบ
+    let ssr=0;
+    for(let i=0;i<total;i++){
+      if(rollRarityWithPity(rates, pity, ps)==="SSR") ssr++;   // นับแค่ rarity (perf)
+    }
+    if(ssr>=1) atLeast1++;
+    sumSSR+=ssr; if(ssr>best)best=ssr; if(ssr<worst)worst=ssr;
+  }
+  const sims=pov.sims;
+  const summary={budget:pov.budget, paid, free, total, sims,
+    chanceAtLeast1:atLeast1/sims, chanceZero:(sims-atLeast1)/sims,
+    avgSSR:sumSSR/sims, best, worst:(worst===Infinity?0:worst), pity:{...pity}};
+  state.results.povSummary = summary;
+  renderPov(summary);
+  pushHistory({type:"playerPOV", total, ssr:+summary.avgSSR.toFixed(2), budget:pov.budget});
+  return summary;
+}
+function buildInsight(s){
+  const pct=(s.chanceAtLeast1*100).toFixed(1);
+  const f = s.free>0 ? ` (รวมฟรี ${fmt(s.free)} ครั้ง)` : "";
+  return `เติม ฿${fmt(s.budget)} → สุ่มได้ ${fmt(s.total)} ครั้ง/รอบ${f} · `
+    + `โอกาสได้ SSR อย่างน้อย 1 ตัว ~${pct}% · เฉลี่ย ${s.avgSSR.toFixed(2)} ตัว/รอบ `
+    + `(ดีสุด ${s.best}, แย่สุด ${s.worst})`
+    + (s.pity.enabled ? ` · pity ON @${s.pity.threshold}` : " · pity OFF");
+}
+function renderPov(s){
+  $("pov-result").innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="lbl">Paid</div><div class="big">${fmt(s.paid)}</div></div>
+      <div class="card"><div class="lbl">Free</div><div class="big">${fmt(s.free)}</div></div>
+      <div class="card"><div class="lbl">Total/รอบ</div><div class="big">${fmt(s.total)}</div></div>
+      <div class="card"><div class="lbl">โอกาส SSR ≥1</div><div class="big">${(s.chanceAtLeast1*100).toFixed(1)}%</div></div>
+    </div>
+    <div class="table-wrap"><table><tbody>
+      <tr><td>โอกาสได้ 0 SSR</td><td>${(s.chanceZero*100).toFixed(1)}%</td></tr>
+      <tr><td>SSR เฉลี่ย/รอบ</td><td>${s.avgSSR.toFixed(2)}</td></tr>
+      <tr><td>ดีสุด / แย่สุด</td><td>${s.best} / ${s.worst}</td></tr>
+      <tr><td>Simulation</td><td>${fmt(s.sims)} รอบ</td></tr>
+    </tbody></table></div>
+    <p class="insight">${buildInsight(s)}</p>`;
+}
+
+/* ---- csv ---- */
+function downloadCSV(filename, rows){
+  const esc = v =>{ v=String(v==null?"":v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const csv = rows.map(r => r.map(esc).join(",")).join("\r\n");
+  const blob = new Blob(["﻿"+csv], {type:"text/csv;charset=utf-8;"});  // ﻿ = BOM
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href=url; a.download=filename; document.body.appendChild(a); a.click();
+  a.remove(); URL.revokeObjectURL(url);
+}
+function exportLatestCSV(){
+  const p = state.results.lastPulls;
+  if(!p.length){ $("single-msg").textContent="ยังไม่มีผล — กด Start Simulation ก่อน"; return; }
+  const rows=[["roll_no","rarity","item_name","type"]];
+  for(const x of p) rows.push([x.rollNo, x.rarity, x.itemName, x.type]);
+  downloadCSV("gacha-latest-pulls.csv", rows);
+}
+function exportPovCSV(){
+  const s = state.results.povSummary;
+  if(!s){ $("pov-msg").textContent="ยังไม่มีผล — กด Run Monte Carlo ก่อน"; return; }
+  downloadCSV("gacha-player-pov-summary.csv", [
+    ["field","value"],
+    ["budget",s.budget],["paid_rolls",s.paid],["free_rolls",s.free],
+    ["total_rolls",s.total],["simulations",s.sims],
+    ["chance_at_least_1_ssr",(s.chanceAtLeast1*100).toFixed(2)+"%"],
+    ["chance_zero_ssr",(s.chanceZero*100).toFixed(2)+"%"],
+    ["avg_ssr",s.avgSSR.toFixed(4)],["best_ssr",s.best],["worst_ssr",s.worst],
+    ["pity_enabled",s.pity.enabled],["pity_threshold",s.pity.threshold]
+  ]);
+}
+
+/* ---- validation UX ---- */
+function refreshConfigValidation(){
+  const v = isRatesValid(state.rates);
+  $("rate-total").textContent = v.msg;
+  $("rate-total").className = v.ok ? "ok" : "err";
+  const errs = validatePool(state.rates, state.pool);
+  $("pool-warning").textContent = errs.join(" · ");
+}
+
+/* ---- self-test harness ---- */
+function runSelfTests(){
+  const out = [];
+  const T = (name, fn) => {
+    try{ const r = fn(); out.push({name, pass:!!r.pass, detail:r.detail||""}); }
+    catch(e){ out.push({name, pass:false, detail:"error: "+e.message}); }
+  };
+  T("0. harness ทำงาน", ()=>({pass:true, detail:"ok"}));
+  T("1. ตรวจ rate รวม ≠ 100 ถูก flag", ()=>{
+    const bad = !isRatesValid({SSR:1,SR:9,R:30,N:59}).ok;  // sum=99
+    const good = isRatesValid({SSR:1,SR:9,R:30,N:60}).ok;  // sum=100
+    return {pass: bad && good, detail: bad&&good?"99→invalid, 100→valid":"ผิด"};
+  });
+  T("2. การกระจายลู่เข้า (N=100k, ±1pp)", ()=>{
+    const rates={SSR:1,SR:9,R:30,N:60}, N=100000, c={SSR:0,SR:0,R:0,N:0};
+    for(let i=0;i<N;i++) c[rollRarity(rates)]++;
+    let pass=true, d=[];
+    for(const k in rates){ const a=c[k]/N*100; d.push(k+":"+a.toFixed(2)+"%");
+      if(Math.abs(a-rates[k])>1.0) pass=false; }
+    return {pass, detail:d.join(" ")};
+  });
+  T("3. ผลไม่ fix (สุ่ม 2 ชุดต่างกัน)", ()=>{
+    const r={SSR:1,SR:9,R:30,N:60};
+    const a=Array.from({length:1000},()=>rollRarity(r)).join("");
+    const b=Array.from({length:1000},()=>rollRarity(r)).join("");
+    return {pass:a!==b, detail:a!==b?"ต่างกัน":"เหมือนกัน (ผิด)"};
+  });
+  T("4. free roll math (paid=100,X=10,Y=1)", ()=>{
+    const free=calcFreeRolls(100,{enabled:true,everyX:10,grantY:1});
+    const ok=free===10 && (100+free)===110;
+    return {pass:ok, detail:`free=${free}, total=${100+free}`};
+  });
+  T("5. pity (hard) การันตี SSR ภายใน threshold", ()=>{
+    const rates={SSR:0,SR:10,R:30,N:60};      // SSR เป็นไปไม่ได้จากการสุ่มปกติ
+    const pity={enabled:true,threshold:10}; const ps={count:0};
+    let tenth=null;
+    for(let i=1;i<=10;i++){ const r=rollRarityWithPity(rates,pity,ps); if(i===10) tenth=r; }
+    return {pass: tenth==="SSR", detail:`roll ที่ 10 = ${tenth}`};
+  });
+  T("6. pool validation (rarity rate>0 แต่ pool ว่าง)", ()=>{
+    const errs = validatePool({SSR:1,SR:9,R:30,N:60}, []); // pool ว่าง
+    const ok = errs.length > 0;
+    const none = validatePool({SSR:1,SR:9,R:30,N:60},
+      [{rarity:"SSR"},{rarity:"SR"},{rarity:"R"},{rarity:"N"}]).length===0;
+    return {pass: ok && none, detail: ok&&none?"ว่าง→flag, ครบ→ผ่าน":"ผิด"};
+  });
+  T("7. cost = rolls × price", ()=>{
+    const c=calcCost(120,30);
+    return {pass:c===3600, detail:`120×30=${c}`};
+  });
+  renderSelfTests(out);
+  return out;
+}
+function renderSelfTests(out){
+  const passed = out.filter(t=>t.pass).length;
+  $("selftest-results").innerHTML =
+    `<div><b>${passed}/${out.length} ผ่าน</b></div>` +
+    out.map(t =>
+      `<div>${t.pass?"✅":"❌"} ${t.name} <span style="color:#9a96bf">${t.detail}</span></div>`
+    ).join("");
+}
+
+/* ---- init ---- */
+renderRates();
+renderPool();
+renderHistory();
+refreshConfigValidation();
+
+$("add-item").onclick = ()=>{ addItem($("item-name").value, $("item-rarity").value); $("item-name").value=""; };
+$("pool-table").onclick = e =>{ const id=e.target.dataset.del; if(id) deleteItem(+id); };
+
+$("pity-on").onchange = e =>{ state.pity.enabled = e.target.checked; };
+$("pity-threshold").oninput = e =>{ state.pity.threshold = parseInt(e.target.value,10); };
+
+$("run-single").onclick = ()=>{
+  state.single.rolls = parseInt($("single-rolls").value,10);
+  state.single.pricePerRoll = parseFloat($("single-price").value);
+  const m = $("single-msg"); m.textContent="";
+  if(!isRatesValid(state.rates).ok){ m.textContent="rate ไม่ครบ 100%"; return; }
+  if(!(state.single.rolls>0)){ m.textContent="จำนวนครั้งต้อง > 0"; return; }
+  if(!(state.single.pricePerRoll>=0)){ m.textContent="ราคาต่อครั้งต้อง ≥ 0"; return; }
+  const pe = validatePool(state.rates, state.pool);
+  if(pe.length){ m.textContent=pe[0]; return; }
+  runSingleSim();
+};
+$("export-latest").onclick = exportLatestCSV;
+
+$("run-pov").onclick = ()=>{
+  const p=state.pov;
+  p.budget=parseFloat($("pov-budget").value);
+  p.pricePerRoll=parseFloat($("pov-price").value);
+  p.sims=parseInt($("pov-sims").value,10);
+  p.freeRoll.enabled=$("fr-on").checked;
+  p.freeRoll.everyX=parseInt($("fr-x").value,10);
+  p.freeRoll.grantY=parseInt($("fr-y").value,10);
+  const m=$("pov-msg"); m.textContent="";
+  if(!isRatesValid(state.rates).ok){ m.textContent="rate ไม่ครบ 100%"; return; }
+  if(!(p.budget>=0)){ m.textContent="งบต้อง ≥ 0"; return; }
+  if(!(p.pricePerRoll>0)){ m.textContent="ราคาต่อ roll ต้อง > 0"; return; }
+  if(!(p.sims>0)){ m.textContent="จำนวน simulation ต้อง > 0"; return; }
+  if(Math.floor(p.budget/p.pricePerRoll)<1){ m.textContent="งบไม่พอสุ่มแม้แต่ครั้งเดียว"; return; }
+  try{ runMonteCarlo(); }catch(e){ m.textContent=e.message; }
+};
+$("export-pov").onclick = exportPovCSV;
+
+$("reset-history").onclick = ()=>{ state.results.history=[]; renderHistory(); };
+$("run-selftest").addEventListener("click", runSelfTests);
+</script>
+</body>
+</html>

@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gacha Drop Rate Simulator</title>
+<style>
+  :root {
+    --bg: #0f1020;
+    --bg2: #16172e;
+    --panel: #1c1e3a;
+    --panel2: #23264a;
+    --border: #2e3160;
+    --text: #e9ebff;
+    --muted: #9aa0d0;
+    --accent: #7c6cff;
+    --accent2: #4ad6c8;
+    --ssr: #ffc24b;
+    --sr: #c07bff;
+    --r: #4ad6c8;
+    --n: #8d93b8;
+    --good: #3fd17a;
+    --bad: #ff6b81;
+    --warn: #ffb84d;
+    --radius: 14px;
+    --shadow: 0 8px 30px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    overflow-x: hidden;
+    margin: 0;
+    font-family: "Segoe UI", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1200px 600px at 80% -10%, #2a2160 0%, transparent 55%),
+                radial-gradient(900px 500px at -10% 10%, #163a52 0%, transparent 50%),
+                var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 80px; }
+  header.hero {
+    text-align: center;
+    padding: 28px 16px 8px;
+  }
+  header.hero h1 {
+    margin: 0;
+    font-size: clamp(26px, 5vw, 40px);
+    background: linear-gradient(90deg, var(--ssr), var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    letter-spacing: .5px;
+  }
+  header.hero p { color: var(--muted); margin: 6px 0 0; font-size: 15px; }
+
+  .grid { display: grid; gap: 18px; }
+  @media (min-width: 880px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+
+  .card {
+    background: linear-gradient(180deg, var(--panel), var(--bg2));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .tag {
+    font-size: 11px; font-weight: 600; color: var(--bg);
+    background: var(--accent2); padding: 2px 8px; border-radius: 999px;
+  }
+  .card h2 .tag.adv { background: var(--ssr); }
+  .card h2 .tag.bonus { background: var(--sr); }
+
+  label { display:block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  input, select {
+    width: 100%;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 11px 12px;
+    min-height: 44px;            /* touch target ≥44px */
+    border-radius: 10px;
+    font-size: 16px;            /* ≥16px prevents iOS focus auto-zoom */
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input:focus-visible, select:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,108,255,.35);
+  }
+  .field { margin-bottom: 12px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 90px; }
+  /* on small phones, stack each field full-width so nothing gets cramped / mis-tapped */
+  @media (max-width: 560px) {
+    .row > * { flex: 1 1 100%; min-width: 0; }
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 10px;
+    padding: 11px 18px;
+    min-height: 44px;            /* touch target ≥44px */
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(90deg, var(--accent), #5a8cff);
+    transition: transform .08s ease, filter .15s ease, box-shadow .15s ease;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(124,108,255,.5); }
+  button.ghost { background: var(--panel2); border: 1px solid var(--border); color: var(--text); }
+  button.small { padding: 8px 12px; min-height: 38px; font-size: 13px; }
+  button.danger { background: linear-gradient(90deg, #ff5c72, #ff8a5c); }
+  button.ok { background: linear-gradient(90deg, var(--good), #2bc4a0); color:#06281c; }
+  .btnrow { display:flex; gap:10px; flex-wrap: wrap; margin-top: 6px; }
+
+  .rate-grid { display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 520px){ .rate-grid { grid-template-columns: repeat(2,1fr);} }
+  .rate-cell { background: var(--panel2); border:1px solid var(--border); border-radius:10px; padding:10px; }
+  .rate-cell .pill { font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; display:inline-block; margin-bottom:6px; }
+  .pill.ssr{ background: rgba(255,194,75,.18); color: var(--ssr); }
+  .pill.sr { background: rgba(192,123,255,.18); color: var(--sr); }
+  .pill.r  { background: rgba(74,214,200,.18); color: var(--r); }
+  .pill.n  { background: rgba(141,147,184,.18); color: var(--n); }
+
+  .ratesum { margin-top:12px; font-size:14px; display:flex; align-items:center; gap:10px; }
+  .ratesum .val { font-weight:800; font-size:16px; }
+  .ratesum.ok .val{ color: var(--good); }
+  .ratesum.bad .val{ color: var(--bad); }
+
+  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align:left; padding: 8px 10px; border-bottom:1px solid var(--border); }
+  th { color: var(--muted); font-weight:600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x:auto; border-radius:10px; border:1px solid var(--border); }
+
+  .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .badge.ssr{ background: var(--ssr); color:#3a2a00; }
+  .badge.sr { background: var(--sr); color:#1f0040; }
+  .badge.r  { background: var(--r); color:#003028; }
+  .badge.n  { background: var(--n); color:#16182c; }
+
+  .cards-result { display:grid; grid-template-columns: repeat(4,1fr); gap:12px; }
+  @media (max-width:640px){ .cards-result{ grid-template-columns: repeat(2,1fr);} }
+  .stat {
+    background: var(--panel2); border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center;
+  }
+  .stat .k { font-size:12px; color: var(--muted); }
+  .stat .v { font-size:22px; font-weight:800; margin-top:4px; }
+
+  .bars { display:grid; gap:8px; margin-top:6px; }
+  .bar-row { display:grid; grid-template-columns: 52px 1fr 96px; align-items:center; gap:10px; font-size:12px; }
+  .bar-track { background: var(--panel2); border-radius:999px; height:16px; overflow:hidden; border:1px solid var(--border); }
+  .bar-fill { height:100%; border-radius:999px; transition: width .4s ease; }
+  .bar-fill.ssr{ background: linear-gradient(90deg,#ffd87a,var(--ssr)); }
+  .bar-fill.sr { background: linear-gradient(90deg,#d6a4ff,var(--sr)); }
+  .bar-fill.r  { background: linear-gradient(90deg,#7bf0e4,var(--r)); }
+  .bar-fill.n  { background: linear-gradient(90deg,#b0b5d6,var(--n)); }
+
+  .msg { padding:10px 12px; border-radius:10px; font-size:13px; margin-top:10px; display:none; }
+  .msg.show{ display:block; }
+  .msg.err { background: rgba(255,107,129,.12); color: var(--bad); border:1px solid rgba(255,107,129,.4); }
+  .msg.okm { background: rgba(63,209,122,.12); color: var(--good); border:1px solid rgba(63,209,122,.4); }
+
+  .insight {
+    margin-top:14px; padding:14px; border-radius:12px;
+    background: linear-gradient(180deg, rgba(124,108,255,.14), rgba(74,214,200,.06));
+    border:1px solid var(--border); font-size:14px;
+  }
+  .insight b { color: var(--accent2); }
+  .muted { color: var(--muted); font-size:13px; }
+  .hint { font-size:12px; color: var(--muted); margin-top:2px; }
+  .toggle { display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .toggle input { width:auto; }
+  .hidden { display:none !important; }
+  .sectiongap { margin-top:18px; }
+  .item-empty { color: var(--muted); font-size:13px; padding:10px; text-align:center; }
+  .pull-list { max-height: 220px; overflow-y:auto; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:40px; }
+  a { color: var(--accent2); }
+
+  /* keep number columns aligned without jitter */
+  td.num, th.num, .v, .val { font-variant-numeric: tabular-nums; }
+
+  /* respect users who prefer less motion (Accessibility §1 / Animation §7) */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+    }
+    .bar-fill { transition: none !important; }
+  }
+
+  /* extra breathing room on small screens so it reads cleanly, not cramped */
+  @media (max-width: 560px) {
+    .wrap { padding: 16px 12px 64px; }
+    .card { padding: 14px; }
+    header.hero { padding: 18px 8px 4px; }
+    .stat .v { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>🎰 Gacha Drop Rate Simulator</h1>
+    <p>จำลองอัตราการดรอป ตั้งค่า Rate &amp; Item Pool, สุ่มจริงด้วย Math.random() พร้อม Player POV (Monte Carlo), Free Roll, Pity, History และ Export CSV — ไฟล์เดียวจบ</p>
+  </header>
+
+  <div class="grid two">
+    <!-- ============ RATE SETTING ============ -->
+    <section class="card">
+      <h2>① Rate Setting <span class="tag">Must</span></h2>
+      <div class="rate-grid">
+        <div class="rate-cell">
+          <span class="pill ssr">SSR</span>
+          <input type="number" id="rate-SSR" min="0" step="0.1" value="1" inputmode="decimal" aria-label="อัตรา SSR เป็นเปอร์เซ็นต์" />
+        </div>
+        <div class="rate-cell">
+          <span class="pill sr">SR</span>
+          <input type="number" id="rate-SR" min="0" step="0.1" value="9" inputmode="decimal" aria-label="อัตรา SR เป็นเปอร์เซ็นต์" />
+        </div>
+        <div class="rate-cell">
+          <span class="pill r">R</span>
+          <input type="number" id="rate-R" min="0" step="0.1" value="30" inputmode="decimal" aria-label="อัตรา R เป็นเปอร์เซ็นต์" />
+        </div>
+        <div class="rate-cell">
+          <span class="pill n">N</span>
+          <input type="number" id="rate-N" min="0" step="0.1" value="60" inputmode="decimal" aria-label="อัตรา N เป็นเปอร์เซ็นต์" />
+        </div>
+      </div>
+      <div class="ratesum" id="rate-sum" role="status" aria-live="polite">
+        <span>Rate รวม:</span><span class="val">100%</span>
+      </div>
+      <div class="hint">ค่าเริ่มต้น SSR 1% / SR 9% / R 30% / N 60% — รวมต้องเท่ากับ 100% และห้ามติดลบ</div>
+    </section>
+
+    <!-- ============ ITEM POOL ============ -->
+    <section class="card">
+      <h2>② Item Pool Management <span class="tag">Must</span></h2>
+      <div class="row">
+        <div style="flex:2;">
+          <label>ชื่อ Item / ตัวละคร</label>
+          <input type="text" id="item-name" placeholder="เช่น Mona, Excalibur" />
+        </div>
+        <div>
+          <label>Rarity</label>
+          <select id="item-rarity">
+            <option value="SSR">SSR</option>
+            <option value="SR">SR</option>
+            <option value="R">R</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+      </div>
+      <div class="btnrow">
+        <button id="add-item">＋ Add Item</button>
+        <button class="ghost small" id="seed-items">ใส่ตัวอย่าง</button>
+      </div>
+      <div class="table-wrap sectiongap">
+        <table>
+          <thead><tr><th>Item</th><th>Rarity</th><th class="num">จัดการ</th></tr></thead>
+          <tbody id="item-tbody"></tbody>
+        </table>
+      </div>
+      <div class="msg" id="pool-msg" role="alert" aria-live="assertive"></div>
+    </section>
+  </div>
+
+  <!-- ============ SINGLE SIMULATION ============ -->
+  <section class="card sectiongap">
+    <h2>③–④ Single Simulation &amp; Result <span class="tag">Must</span></h2>
+    <div class="row">
+      <div>
+        <label>จำนวนครั้งที่สุ่ม (rolls)</label>
+        <input type="number" id="sim-rolls" min="1" step="1" value="100" />
+      </div>
+      <div>
+        <label>ราคาต่อครั้ง (บาท)</label>
+        <input type="number" id="sim-price" min="0" step="1" value="30" />
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <button id="run-sim" style="width:100%;">🎲 Start Simulation</button>
+      </div>
+    </div>
+
+    <div class="toggle sectiongap">
+      <input type="checkbox" id="pity-enable" />
+      <label for="pity-enable" style="margin:0;">เปิด Pity System (Bonus)</label>
+      <div style="flex:1; max-width:200px;">
+        <input type="number" id="pity-threshold" min="1" step="1" value="90" />
+      </div>
+      <span class="hint">การันตี SSR เมื่อสุ่มครบ N ครั้งโดยไม่ได้ SSR</span>
+    </div>
+
+    <div class="msg" id="sim-msg" role="alert" aria-live="assertive"></div>
+
+    <div id="sim-result" class="hidden">
+      <div class="cards-result sectiongap">
+        <div class="stat"><div class="k">Total Rolls</div><div class="v" id="r-rolls">0</div></div>
+        <div class="stat"><div class="k">Total Cost</div><div class="v" id="r-cost">฿0</div></div>
+        <div class="stat"><div class="k">SSR Count</div><div class="v" id="r-ssr" style="color:var(--ssr)">0</div></div>
+        <div class="stat"><div class="k">Most Common</div><div class="v" id="r-common">-</div></div>
+      </div>
+
+      <h3 style="margin:20px 0 8px;font-size:15px;">Rate ที่ตั้งไว้ vs สัดส่วนจริง</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rarity</th><th class="num">Rate Setting</th><th class="num">Count</th><th class="num">Actual %</th></tr></thead>
+          <tbody id="r-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:20px 0 8px;font-size:15px;">Visual Summary</h3>
+      <div class="bars" id="r-bars"></div>
+
+      <h3 style="margin:20px 0 8px;font-size:15px;">Item Result (สรุปจำนวนต่อ Item)</h3>
+      <div class="table-wrap pull-list">
+        <table>
+          <thead><tr><th>Item</th><th>Rarity</th><th class="num">Count</th></tr></thead>
+          <tbody id="r-items"></tbody>
+        </table>
+      </div>
+
+      <div class="btnrow sectiongap">
+        <button class="ok" id="export-latest">⬇ Export Latest Pull Result CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLAYER POV ============ -->
+  <section class="card sectiongap">
+    <h2>⑤ Player POV Simulator <span class="tag adv">Advanced</span></h2>
+    <p class="muted">กรอกงบเติมเงิน แล้วจำลองหลายรอบแบบ Monte Carlo เพื่อดูโอกาสได้ SSR</p>
+    <div class="row">
+      <div><label>งบเติมเงิน (บาท)</label><input type="number" id="pov-budget" min="0" step="1" value="3000" /></div>
+      <div><label>ราคาต่อ roll (บาท)</label><input type="number" id="pov-price" min="1" step="1" value="30" /></div>
+      <div><label>จำนวน Simulation (รอบ)</label><input type="number" id="pov-sims" min="1" step="1" value="1000" /></div>
+    </div>
+
+    <div class="toggle sectiongap">
+      <input type="checkbox" id="free-enable" />
+      <label for="free-enable" style="margin:0;">เปิด Free Roll Rule</label>
+    </div>
+    <div class="row" id="free-fields">
+      <div><label>สุ่มครบ X ครั้ง (paid)</label><input type="number" id="free-x" min="1" step="1" value="10" /></div>
+      <div><label>ได้ฟรี Y ครั้ง</label><input type="number" id="free-y" min="1" step="1" value="1" /></div>
+      <div class="hint" style="display:flex;align-items:flex-end;">Free rolls นับจาก paid rolls เท่านั้น และไม่สร้าง free ซ้ำ</div>
+    </div>
+
+    <div class="btnrow sectiongap">
+      <button id="run-pov">📊 Run Monte Carlo</button>
+    </div>
+    <div class="msg" id="pov-msg" role="alert" aria-live="assertive"></div>
+
+    <div id="pov-result" class="hidden">
+      <div class="cards-result sectiongap">
+        <div class="stat"><div class="k">Paid Rolls</div><div class="v" id="p-paid">0</div></div>
+        <div class="stat"><div class="k">Free Rolls</div><div class="v" id="p-free" style="color:var(--accent2)">0</div></div>
+        <div class="stat"><div class="k">Total Rolls / รอบ</div><div class="v" id="p-total">0</div></div>
+        <div class="stat"><div class="k">Chance ≥ 1 SSR</div><div class="v" id="p-chance" style="color:var(--ssr)">0%</div></div>
+      </div>
+      <div class="table-wrap sectiongap">
+        <table>
+          <tbody id="p-tbody"></tbody>
+        </table>
+      </div>
+      <div class="insight" id="p-insight"></div>
+      <div class="btnrow sectiongap">
+        <button class="ok" id="export-pov">⬇ Export Player POV Summary CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="card sectiongap">
+    <h2>⑥ Simulation History <span class="tag bonus">Bonus</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>เวลา</th><th>ประเภท</th><th class="num">Rolls</th><th class="num">SSR</th><th class="num">Cost/Budget</th></tr></thead>
+        <tbody id="hist-tbody"><tr><td colspan="6" class="item-empty">ยังไม่มีประวัติ</td></tr></tbody>
+      </table>
+    </div>
+    <div class="btnrow sectiongap">
+      <button class="danger small" id="reset-hist">🗑 Reset History</button>
+    </div>
+  </section>
+
+  <footer>
+    Gacha Drop Rate Simulator · Vanilla HTML/CSS/JS · ไม่มี dependency · เปิดด้วยการดับเบิลคลิกได้ทันที
+  </footer>
+</div>
+
+<script>
+"use strict";
+(function () {
+  const RARITIES = ["SSR", "SR", "R", "N"];
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------------- State ---------------- */
+  let items = []; // {id, name, rarity}
+  let lastPulls = []; // [{roll, rarity, item, costType, cost}]
+  let lastPov = null; // summary object
+  let history = []; // {time, type, rolls, ssr, money}
+  let editingId = null;
+  let uid = 1;
+
+  /* ---------------- Helpers ---------------- */
+  function getRates() {
+    return {
+      SSR: parseFloat($("rate-SSR").value) || 0,
+      SR: parseFloat($("rate-SR").value) || 0,
+      R: parseFloat($("rate-R").value) || 0,
+      N: parseFloat($("rate-N").value) || 0,
+    };
+  }
+  function rateSum(r) { return r.SSR + r.SR + r.R + r.N; }
+  function fmt(n) { return n.toLocaleString("en-US"); }
+  function money(n) { return "฿" + n.toLocaleString("en-US"); }
+  function pct(n) { return (n).toFixed(2) + "%"; }
+
+  function showMsg(el, text, type) {
+    el.textContent = text;
+    el.className = "msg show " + (type === "ok" ? "okm" : "err");
+  }
+  function hideMsg(el) { el.className = "msg"; el.textContent = ""; }
+
+  /* ---------------- Rate sum live ---------------- */
+  function updateRateSum() {
+    const r = getRates();
+    const sum = rateSum(r);
+    const el = $("rate-sum");
+    const rounded = Math.round(sum * 100) / 100;
+    el.querySelector(".val").textContent = rounded + "%";
+    const hasNeg = RARITIES.some((k) => r[k] < 0);
+    if (Math.abs(sum - 100) < 0.001 && !hasNeg) {
+      el.className = "ratesum ok";
+    } else {
+      el.className = "ratesum bad";
+    }
+  }
+  RARITIES.forEach((k) => $("rate-" + k).addEventListener("input", updateRateSum));
+
+  function validateRates(msgEl) {
+    const r = getRates();
+    for (const k of RARITIES) {
+      if (r[k] < 0) { if (msgEl) showMsg(msgEl, `Rate ของ ${k} ติดลบไม่ได้`, "err"); return null; }
+    }
+    if (Math.abs(rateSum(r) - 100) > 0.001) {
+      if (msgEl) showMsg(msgEl, `Rate รวมต้องเท่ากับ 100% (ตอนนี้ ${Math.round(rateSum(r)*100)/100}%)`, "err");
+      return null;
+    }
+    return r;
+  }
+
+  /* ---------------- Item Pool ---------------- */
+  function renderItems() {
+    const tb = $("item-tbody");
+    tb.innerHTML = "";
+    if (items.length === 0) {
+      tb.innerHTML = `<tr><td colspan="3" class="item-empty">ยังไม่มี item — เพิ่มด้วยฟอร์มด้านบน</td></tr>`;
+      return;
+    }
+    items.forEach((it) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(it.name)}</td>
+        <td><span class="badge ${it.rarity.toLowerCase()}">${it.rarity}</span></td>
+        <td class="num">
+          <button class="ghost small" data-edit="${it.id}" aria-label="แก้ไข ${escapeHtml(it.name)}">แก้ไข</button>
+          <button class="danger small" data-del="${it.id}" aria-label="ลบ ${escapeHtml(it.name)}">ลบ</button>
+        </td>`;
+      tb.appendChild(tr);
+    });
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  $("add-item").addEventListener("click", () => {
+    const name = $("item-name").value.trim();
+    const rarity = $("item-rarity").value;
+    if (!name) { showMsg($("pool-msg"), "กรุณากรอกชื่อ item", "err"); return; }
+    if (editingId !== null) {
+      const it = items.find((x) => x.id === editingId);
+      if (it) { it.name = name; it.rarity = rarity; }
+      editingId = null;
+      $("add-item").textContent = "＋ Add Item";
+    } else {
+      items.push({ id: uid++, name, rarity });
+    }
+    $("item-name").value = "";
+    hideMsg($("pool-msg"));
+    renderItems();
+  });
+
+  $("item-tbody").addEventListener("click", (e) => {
+    const del = e.target.getAttribute("data-del");
+    const edit = e.target.getAttribute("data-edit");
+    if (del) {
+      items = items.filter((x) => x.id !== Number(del));
+      renderItems();
+    } else if (edit) {
+      const it = items.find((x) => x.id === Number(edit));
+      if (it) {
+        $("item-name").value = it.name;
+        $("item-rarity").value = it.rarity;
+        editingId = it.id;
+        $("add-item").textContent = "💾 Save Edit";
+        $("item-name").focus();
+      }
+    }
+  });
+
+  $("seed-items").addEventListener("click", () => {
+    const sample = [
+      ["Stella (SSR)", "SSR"], ["Dragon Blade", "SSR"],
+      ["Aria", "SR"], ["Knight Helm", "SR"], ["Mage Robe", "SR"],
+      ["Health Potion", "R"], ["Iron Sword", "R"], ["Leather Boots", "R"],
+      ["Wood Stick", "N"], ["Cloth", "N"], ["Pebble", "N"],
+    ];
+    sample.forEach(([name, rarity]) => items.push({ id: uid++, name, rarity }));
+    renderItems();
+  });
+
+  // returns null if invalid, otherwise {rates, pools}
+  function buildPools(rates, msgEl) {
+    const pools = { SSR: [], SR: [], R: [], N: [] };
+    items.forEach((it) => pools[it.rarity].push(it));
+    for (const k of RARITIES) {
+      if (rates[k] > 0 && pools[k].length === 0) {
+        if (msgEl) showMsg(msgEl, `Rarity ${k} มี rate ${rates[k]}% แต่ไม่มี item ใน pool — เพิ่มอย่างน้อย 1 ชิ้น`, "err");
+        return null;
+      }
+    }
+    return pools;
+  }
+
+  /* ---------------- Core roll logic ---------------- */
+  // roll one rarity by rate (rate sums to 100)
+  function rollRarity(rates) {
+    const r = Math.random() * 100;
+    let acc = 0;
+    for (const k of RARITIES) {
+      acc += rates[k];
+      if (r < acc) return k;
+    }
+    return "N";
+  }
+  function rollItem(rarity, pools) {
+    const pool = pools[rarity];
+    if (!pool || pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  /* ---------------- Single Simulation ---------------- */
+  $("run-sim").addEventListener("click", () => {
+    hideMsg($("sim-msg"));
+    const rates = validateRates($("sim-msg"));
+    if (!rates) return;
+    const rolls = parseInt($("sim-rolls").value, 10);
+    const price = parseFloat($("sim-price").value);
+    if (!Number.isFinite(rolls) || rolls <= 0) { showMsg($("sim-msg"), "จำนวนครั้งที่สุ่มต้องมากกว่า 0", "err"); return; }
+    if (rolls > 1000000) { showMsg($("sim-msg"), "จำนวนครั้งที่สุ่มต้องไม่เกิน 1,000,000 (กันเบราว์เซอร์ค้าง)", "err"); return; }
+    if (!Number.isFinite(price) || price < 0) { showMsg($("sim-msg"), "ราคาต่อครั้งต้องมากกว่าหรือเท่ากับ 0", "err"); return; }
+
+    const pools = buildPools(rates, $("sim-msg"));
+    if (!pools) return;
+
+    const pityOn = $("pity-enable").checked;
+    const pityN = parseInt($("pity-threshold").value, 10) || 0;
+    if (pityOn && pityN <= 0) { showMsg($("sim-msg"), "Pity threshold ต้องมากกว่า 0", "err"); return; }
+
+    const counts = { SSR: 0, SR: 0, R: 0, N: 0 };
+    const itemCounts = {}; // name -> {count, rarity}
+    lastPulls = [];
+    let sinceSSR = 0;
+
+    for (let i = 1; i <= rolls; i++) {
+      let rarity = rollRarity(rates);
+      if (pityOn) {
+        if (rarity === "SSR") sinceSSR = 0;
+        else {
+          sinceSSR++;
+          if (sinceSSR >= pityN && pools.SSR.length > 0) { rarity = "SSR"; sinceSSR = 0; }
+        }
+      }
+      counts[rarity]++;
+      const it = rollItem(rarity, pools);
+      const name = it ? it.name : "(no item)";
+      if (!itemCounts[name]) itemCounts[name] = { count: 0, rarity };
+      itemCounts[name].count++;
+      lastPulls.push({ roll: i, rarity, item: name, costType: price > 0 ? "Paid" : "Free", cost: price });
+    }
+
+    const totalCost = rolls * price;
+    let common = "SSR", max = -1;
+    for (const k of RARITIES) if (counts[k] > max) { max = counts[k]; common = k; }
+
+    // stat cards
+    $("r-rolls").textContent = fmt(rolls);
+    $("r-cost").textContent = money(totalCost);
+    $("r-ssr").textContent = fmt(counts.SSR);
+    $("r-common").innerHTML = `<span class="badge ${common.toLowerCase()}">${common}</span>`;
+
+    // rate table
+    const tb = $("r-tbody");
+    tb.innerHTML = "";
+    for (const k of RARITIES) {
+      const actual = rolls ? (counts[k] / rolls) * 100 : 0;
+      tb.innerHTML += `<tr>
+        <td><span class="badge ${k.toLowerCase()}">${k}</span></td>
+        <td class="num">${rates[k]}%</td>
+        <td class="num">${fmt(counts[k])}</td>
+        <td class="num">${pct(actual)}</td>
+      </tr>`;
+    }
+
+    // bars
+    const bars = $("r-bars");
+    bars.innerHTML = "";
+    for (const k of RARITIES) {
+      const actual = rolls ? (counts[k] / rolls) * 100 : 0;
+      bars.innerHTML += `<div class="bar-row">
+        <span><span class="badge ${k.toLowerCase()}">${k}</span></span>
+        <div class="bar-track"><div class="bar-fill ${k.toLowerCase()}" style="width:${actual}%"></div></div>
+        <span class="num">${fmt(counts[k])} · ${pct(actual)}</span>
+      </div>`;
+    }
+
+    // item result
+    const ri = $("r-items");
+    ri.innerHTML = "";
+    const sorted = Object.entries(itemCounts).sort((a, b) => b[1].count - a[1].count);
+    if (sorted.length === 0) ri.innerHTML = `<tr><td colspan="3" class="item-empty">-</td></tr>`;
+    sorted.forEach(([name, info]) => {
+      ri.innerHTML += `<tr>
+        <td>${escapeHtml(name)}</td>
+        <td><span class="badge ${info.rarity.toLowerCase()}">${info.rarity}</span></td>
+        <td class="num">${fmt(info.count)}</td>
+      </tr>`;
+    });
+
+    $("sim-result").classList.remove("hidden");
+    showMsg($("sim-msg"), `สุ่มสำเร็จ ${fmt(rolls)} ครั้ง`, "ok");
+
+    addHistory("Single", rolls, counts.SSR, money(totalCost));
+  });
+
+  /* ---------------- Player POV Monte Carlo ---------------- */
+  $("free-enable").addEventListener("change", function () {
+    $("free-fields").classList.toggle("hidden", !this.checked);
+  });
+  $("free-fields").classList.add("hidden");
+
+  $("run-pov").addEventListener("click", () => {
+    hideMsg($("pov-msg"));
+    const rates = validateRates($("pov-msg"));
+    if (!rates) return;
+    const pools = buildPools(rates, $("pov-msg"));
+    if (!pools) return;
+
+    const budget = parseFloat($("pov-budget").value);
+    const price = parseFloat($("pov-price").value);
+    const sims = parseInt($("pov-sims").value, 10);
+    if (!Number.isFinite(budget) || budget < 0) { showMsg($("pov-msg"), "งบเติมเงินต้อง >= 0", "err"); return; }
+    if (!Number.isFinite(price) || price <= 0) { showMsg($("pov-msg"), "ราคาต่อ roll ต้องมากกว่า 0", "err"); return; }
+    if (!Number.isFinite(sims) || sims <= 0) { showMsg($("pov-msg"), "จำนวน simulation ต้องมากกว่า 0", "err"); return; }
+    if (sims > 100000) { showMsg($("pov-msg"), "จำนวน simulation ต้องไม่เกิน 100,000", "err"); return; }
+
+    const paidRolls = Math.floor(budget / price);
+    if (paidRolls <= 0) { showMsg($("pov-msg"), "งบไม่พอสุ่มแม้แต่ครั้งเดียว", "err"); return; }
+
+    let freeRolls = 0;
+    const freeOn = $("free-enable").checked;
+    if (freeOn) {
+      const x = parseInt($("free-x").value, 10);
+      const y = parseInt($("free-y").value, 10);
+      if (!Number.isFinite(x) || x <= 0 || !Number.isFinite(y) || y <= 0) {
+        showMsg($("pov-msg"), "Free Roll Rule: X และ Y ต้องมากกว่า 0", "err"); return;
+      }
+      // free rolls counted from paid rolls only; free do not generate more free
+      freeRolls = Math.floor(paidRolls / x) * y;
+    }
+    const totalRolls = paidRolls + freeRolls;
+
+    // guard total workload (total rolls × simulations) to avoid freezing the browser
+    if (totalRolls * sims > 50000000) {
+      showMsg($("pov-msg"), "งานคำนวณใหญ่เกินไป (total rolls × simulation เกิน 50,000,000) — ลดงบ/ราคา หรือจำนวน simulation ลง", "err");
+      return;
+    }
+
+    // Monte Carlo
+    let withSSR = 0;
+    const sumCounts = { SSR: 0, SR: 0, R: 0, N: 0 };
+    let bestSSR = -Infinity, worstSSR = Infinity;
+    for (let s = 0; s < sims; s++) {
+      const c = { SSR: 0, SR: 0, R: 0, N: 0 };
+      for (let i = 0; i < totalRolls; i++) c[rollRarity(rates)]++;
+      if (c.SSR >= 1) withSSR++;
+      for (const k of RARITIES) sumCounts[k] += c[k];
+      if (c.SSR > bestSSR) bestSSR = c.SSR;
+      if (c.SSR < worstSSR) worstSSR = c.SSR;
+    }
+    const chanceAtLeast1 = (withSSR / sims) * 100;
+    const chance0 = 100 - chanceAtLeast1;
+    const avg = {};
+    for (const k of RARITIES) avg[k] = sumCounts[k] / sims;
+
+    lastPov = {
+      budget, price, paidRolls, freeRolls, totalRolls, sims,
+      chanceAtLeast1, chance0, avg, bestSSR, worstSSR,
+      freeRule: freeOn ? `${$("free-x").value}→${$("free-y").value}` : "off",
+    };
+
+    // render
+    $("p-paid").textContent = fmt(paidRolls);
+    $("p-free").textContent = fmt(freeRolls);
+    $("p-total").textContent = fmt(totalRolls);
+    $("p-chance").textContent = chanceAtLeast1.toFixed(1) + "%";
+
+    const tb = $("p-tbody");
+    tb.innerHTML = `
+      <tr><td>งบเติมเงิน</td><td class="num">${money(budget)}</td></tr>
+      <tr><td>ราคาต่อ roll</td><td class="num">${money(price)}</td></tr>
+      <tr><td>Paid rolls</td><td class="num">${fmt(paidRolls)}</td></tr>
+      <tr><td>Free rolls</td><td class="num">${fmt(freeRolls)}</td></tr>
+      <tr><td>Total rolls / รอบ</td><td class="num">${fmt(totalRolls)}</td></tr>
+      <tr><td>จำนวน Simulation</td><td class="num">${fmt(sims)}</td></tr>
+      <tr><td>โอกาสได้ SSR อย่างน้อย 1</td><td class="num">${chanceAtLeast1.toFixed(2)}%</td></tr>
+      <tr><td>โอกาสได้ 0 SSR</td><td class="num">${chance0.toFixed(2)}%</td></tr>
+      <tr><td>เฉลี่ย SSR / รอบ</td><td class="num">${avg.SSR.toFixed(2)}</td></tr>
+      <tr><td>เฉลี่ย SR / รอบ</td><td class="num">${avg.SR.toFixed(2)}</td></tr>
+      <tr><td>เฉลี่ย R / รอบ</td><td class="num">${avg.R.toFixed(2)}</td></tr>
+      <tr><td>เฉลี่ย N / รอบ</td><td class="num">${avg.N.toFixed(2)}</td></tr>
+      <tr><td>SSR มากสุด (best)</td><td class="num">${bestSSR}</td></tr>
+      <tr><td>SSR น้อยสุด (worst)</td><td class="num">${worstSSR}</td></tr>`;
+
+    // insight
+    const verdict =
+      chanceAtLeast1 >= 90 ? "เกือบการันตีว่าได้ SSR 🎉"
+      : chanceAtLeast1 >= 60 ? "โอกาสค่อนข้างดี 👍"
+      : chanceAtLeast1 >= 30 ? "ก้ำกึ่ง ลุ้นพอสมควร 😬"
+      : "โอกาสค่อนข้างต่ำ เผื่อใจไว้ 😢";
+    $("p-insight").innerHTML =
+      `💡 เติม <b>${money(budget)}</b> (ราคา ${money(price)}/roll) ได้ <b>${fmt(paidRolls)}</b> paid rolls` +
+      (freeRolls > 0 ? ` + <b>${fmt(freeRolls)}</b> free rolls` : "") +
+      ` = <b>${fmt(totalRolls)}</b> rolls/รอบ. จากการจำลอง <b>${fmt(sims)}</b> รอบ ` +
+      `มีโอกาสได้ SSR อย่างน้อย 1 ตัว ประมาณ <b>${chanceAtLeast1.toFixed(0)}%</b> ` +
+      `(เฉลี่ย ${avg.SSR.toFixed(2)} ตัว/รอบ). ${verdict}`;
+
+    $("pov-result").classList.remove("hidden");
+    showMsg($("pov-msg"), "จำลอง Monte Carlo สำเร็จ", "ok");
+    addHistory("Player POV", totalRolls, "~" + avg.SSR.toFixed(2), money(budget));
+  });
+
+  /* ---------------- CSV Export ---------------- */
+  function downloadCSV(filename, rows) {
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+  function csvCell(v) {
+    const s = String(v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  $("export-latest").addEventListener("click", () => {
+    if (lastPulls.length === 0) { showMsg($("sim-msg"), "ยังไม่มีผลให้ export — กด Start Simulation ก่อน", "err"); return; }
+    const rows = [["roll_no", "rarity", "item_name", "cost_type", "cost"]];
+    lastPulls.forEach((p) => rows.push([p.roll, p.rarity, p.item, p.costType, p.cost]));
+    downloadCSV("latest-pull-result.csv", rows);
+  });
+
+  $("export-pov").addEventListener("click", () => {
+    if (!lastPov) { showMsg($("pov-msg"), "ยังไม่มีผล Player POV — กด Run Monte Carlo ก่อน", "err"); return; }
+    const p = lastPov;
+    const rows = [
+      ["field", "value"],
+      ["budget", p.budget],
+      ["price_per_roll", p.price],
+      ["paid_rolls", p.paidRolls],
+      ["free_rolls", p.freeRolls],
+      ["free_rule", p.freeRule],
+      ["total_rolls_per_sim", p.totalRolls],
+      ["simulation_count", p.sims],
+      ["prob_at_least_1_ssr_pct", p.chanceAtLeast1.toFixed(4)],
+      ["prob_zero_ssr_pct", p.chance0.toFixed(4)],
+      ["avg_ssr", p.avg.SSR.toFixed(4)],
+      ["avg_sr", p.avg.SR.toFixed(4)],
+      ["avg_r", p.avg.R.toFixed(4)],
+      ["avg_n", p.avg.N.toFixed(4)],
+      ["best_ssr", p.bestSSR],
+      ["worst_ssr", p.worstSSR],
+    ];
+    downloadCSV("player-pov-summary.csv", rows);
+  });
+
+  /* ---------------- History ---------------- */
+  function addHistory(type, rolls, ssr, money) {
+    history.unshift({
+      time: new Date().toLocaleTimeString("th-TH"),
+      type, rolls, ssr, money,
+    });
+    if (history.length > 10) history.pop();
+    renderHistory();
+  }
+  function renderHistory() {
+    const tb = $("hist-tbody");
+    if (history.length === 0) {
+      tb.innerHTML = `<tr><td colspan="6" class="item-empty">ยังไม่มีประวัติ</td></tr>`;
+      return;
+    }
+    tb.innerHTML = "";
+    history.forEach((h, i) => {
+      tb.innerHTML += `<tr>
+        <td>${i + 1}</td>
+        <td>${h.time}</td>
+        <td>${h.type}</td>
+        <td class="num">${fmt(typeof h.rolls === "number" ? h.rolls : h.rolls)}</td>
+        <td class="num">${h.ssr}</td>
+        <td class="num">${h.money}</td>
+      </tr>`;
+    });
+  }
+  $("reset-hist").addEventListener("click", () => { history = []; renderHistory(); });
+
+  /* ---------------- Init ---------------- */
+  updateRateSum();
+  renderItems();
+})();
+</script>
+</body>
+</html>
